@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Real Conversation Translator</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#111;margin:0;padding:12px}
+.box{max-width:520px;margin:0 auto;background:white;border-radius:20px;padding:20px;min-height:92vh}
+.top{display:flex;justify-content:space-between;align-items:center}
+.badge{background:#e8f5e9;color:#2e7d32;padding:5px 10px;border-radius:20px;font-size:12px}
+h1{font-size:21px;text-align:center;margin:10px 0 2px}
+.sub{text-align:center;color:#666;font-size:13px}
+.persons{display:flex;gap:10px;margin:16px 0}
+.person{flex:1;border:2px solid #eee;border-radius:14px;padding:10px;text-align:center;cursor:pointer}
+.person.active{border-color:#1a73e8;background:#eef3ff}
+.person b{font-size:15px}
+.person span{font-size:12px;color:#666;display:block}
+.lang-row{display:flex;gap:8px;align-items:center;margin:10px 0}
+select{flex:1;padding:12px;border-radius:10px;border:1px solid #ddd;font-size:15px}
+#swapBtn{padding:12px 14px;border-radius:10px;border:1px solid #ddd;background:white;cursor:pointer;font-size:16px}
+.mic-area{text-align:center;margin:20px 0 10px}
+#micBtn{width:130px;height:130px;border-radius:50%;border:none;background:#1a73e8;color:white;font-size:50px;cursor:pointer;box-shadow:0 8px 24px rgba(26,115,232,.4)}
+#micBtn.listening{background:#e53935;animation:pulse 1s infinite}
+@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+#status{margin-top:10px;font-size:14px;color:#444;min-height:22px}
+#ear{font-size:32px;display:none}
+.chat{margin-top:12px;max-height:300px;overflow-y:auto}
+.msg{padding:10px 12px;border-radius:12px;margin:6px 0;font-size:15px}
+.msg.me{background:#e3f2fd;text-align:left}
+.msg.other{background:#f1f8e9;text-align:left}
+.msg.back{color:#888;font-style:italic;font-size:13px;text-align:center;background:none}
+.msg.error{background:#ffebee;color:#c62828;text-align:center}
+.small{font-size:12px;color:#888}
+.speak{font-size:12px;color:#1a73e8;cursor:pointer;border:none;background:none;padding:0 0 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+.chip{background:#eef3ff;padding:6px 11px;border-radius:20px;font-size:12px;cursor:pointer;border:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="top"><span>🎙️ <b>LiveTalk</b></span><span class="badge">● LIVE • Offline Concept</span></div>
+  <h1>Real Conversation Translator</h1>
+  <p class="sub">Bolo → Suno → Samjho • No Typing, No Waiting</p>
+  <p style="text-align:center;font-size:12px;color:#888;margin:0">For Travellers • Students • Workers • Investors • Anyone</p>
+
+  <div class="persons">
+    <!-- <div class="person active" id="pA" onclick="setSpeaker('A')">
+      <b>🎤 Speaker A</b><span>Bengali Speaker</span>
+    </div>
+    <div class="person" id="pB" onclick="setSpeaker('B')">
+      <b>🎧 Speaker B</b><span>Malayalam Speaker</span>
+    </div> -->
+  </div>
+
+  <div class="lang-row">
+    <select id="fromLang" onchange="syncSpeakerFromLang()">
+      <option value="bengali">Bengali</option>
+      <option value="malayalam">Malayalam</option>
+    </select>
+    <button id="swapBtn" onclick="swapLang()" title="Swap languages">⇄</button>
+    <select id="toLang">
+      <option value="malayalam">Malayalam</option>
+      <option value="bengali">Bengali</option>
+    </select>
+  </div>
+
+  <div class="mic-area">
+    <button id="micBtn" onclick="toggleMic()">🎤</button>
+    <div id="ear">👂 Listening again...</div>
+    <div id="status">Tap Mic to Start Conversation</div>
+  </div>
+
+  <div class="chat" id="chat">
+    <div class="msg back">Conversation will appear here word-by-word...</div>
+  </div>
+
+  <p style="text-align:center;font-size:13px;margin:14px 0 6px"><b>Try a category:</b></p>
+  <div class="chips">
+    <button class="chip" onclick="demo('nomoskar')">👋 Greeting</button>
+    <button class="chip" onclick="demo('jol dao')">💧 Food</button>
+    <button class="chip" onclick="demo('eta koto')">🛒 Market</button>
+    <button class="chip" onclick="demo('bus kothay')">🚌 Travel</button>
+    <button class="chip" onclick="demo('doctor dorkar')">🆘 Help</button>
+    <button class="chip" onclick="demo('amar kaj ache')">💼 Work</button>
+  </div>
+
+  <p style="text-align:center;font-size:11px;color:#999;margin-top:14px">Prototype • Bengali ↔ Malayalam • Later: Hindi, Tamil, Odia, Bhojpuri</p>
+</div>
+
+<script>
+let listening=false, recognition=null, currentSpeaker='A';
+let lastBackchannel=0;
+let cachedVoices = [];
+
+function loadVoices() {
+  cachedVoices = window.speechSynthesis.getVoices();
+}
+window.speechSynthesis.onvoiceschanged = loadVoices;
+loadVoices();
+setTimeout(loadVoices, 1000);
+
+function setSpeaker(who){
+  currentSpeaker=who;
+  const pA = document.getElementById('pA');
+  const pB = document.getElementById('pB');
+  if(pA) pA.classList.toggle('active', who==='A');
+  if(pB) pB.classList.toggle('active', who==='B');
+  if(who==='A'){ document.getElementById('fromLang').value='bengali'; document.getElementById('toLang').value='malayalam'; }
+  else { document.getElementById('fromLang').value='malayalam'; document.getElementById('toLang').value='bengali'; }
+}
+
+function syncSpeakerFromLang(){
+  const from=document.getElementById('fromLang').value;
+  if(from==='bengali'){ currentSpeaker='A'; document.getElementById('pA').classList.add('active'); document.getElementById('pB').classList.remove('active'); document.getElementById('toLang').value='malayalam'; }
+  else { currentSpeaker='B'; document.getElementById('pB').classList.add('active'); document.getElementById('pA').classList.remove('active'); document.getElementById('toLang').value='bengali'; }
+}
+
+function swapLang(){
+  const f=document.getElementById('fromLang');
+  const t=document.getElementById('toLang');
+  const tmp=f.value; f.value=t.value; t.value=tmp;
+  setSpeaker(f.value==='bengali' ? 'A' : 'B');
+}
+
+function addMsg(html, cls){ const c=document.getElementById('chat'); const d=document.createElement('div'); d.className='msg '+cls; d.innerHTML=html; c.appendChild(d); c.scrollTop=c.scrollHeight; }
+
+// --- FIXED: Sirf EK speak() hai, andar wala nahi ---
+function speak(text, lang) {
+  if (!text || text === '?') return;
+//   console.log("SPEAKING:", text, lang);
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const targetLang = lang === 'bengali' ? 'bn-IN' : lang === 'malayalam' ? 'ml-IN' : 'en-IN';
+  u.lang = targetLang;
+  u.rate = 0.92;
+  u.pitch = 1.05;
+  u.volume = 1.0;
+  if (cachedVoices.length) {
+    const byLang = cachedVoices.filter(v => v.lang === targetLang || v.lang.startsWith(targetLang.split('-')[0]));
+    const best = byLang.find(v => v.name.includes('Google'))
+              || byLang.find(v => v.name.toLowerCase().includes('natural'))
+              || byLang.find(v => v.name.includes('Microsoft'))
+              || byLang[0];
+    if (best) { u.voice = best; }
+  }
+  u.onerror = (e) => console.log("Speak Error:", e.error);
+  window.speechSynthesis.speak(u);
+}
+
+function demo(word){
+  handleText(word, true);
+}
+
+async function handleText(text, isFinal){
+  const from=document.getElementById('fromLang').value;
+  const to=document.getElementById('toLang').value;
+  const now=Date.now();
+  if(!isFinal){
+    document.getElementById('status').innerText = `Hearing: "${text}"...`;
+    if(now-lastBackchannel>3500){
+      lastBackchannel=now;
+      const back = to==='malayalam' ? 'Hmm... athe...' : 'Hmm... haan...';
+      addMsg(`🤖 ${back}`, 'back');
+      speak(back, to);
+    }
+    return;
+  }
+//   console.log("FINAL HEARD:", text);
+  document.getElementById('status').innerText = `Heard: "${text}"`;
+  try{
+    const res=await fetch('/translate_stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text, from, to})});
+    const data=await res.json();
+    if(data.type==='noise'){
+      document.getElementById('ear').style.display='block';
+      addMsg(`👂 ${data.message}<br><span class="small">${data.message_bn}</span>`, 'error');
+      speak(data.message_bn, from);
+      setTimeout(()=>document.getElementById('ear').style.display='none',2000);
+      return;
+    }
+    if(data.type==='misheard'){
+      addMsg(`👂 I heard till '<b>${data.last_word}</b>', after that I did not understand.<br><span class="small">${data.last_word} tak sunai diya, iske aage samajh nahi aaya, dobara bolo.</span>`, 'error');
+      const msg = from==='bengali'
+        ? `Ami ${data.last_word} porjonto shunechi, tarpor bujhini. Abar bolun.`
+        : `Njan ${data.last_word} vare kettun, athinu shesham manassilayilla. Veendum parayu.`;
+      speak(msg, from);
+      return;
+    }
+    const speakerLabel = currentSpeaker==='A' ? '🎤 Speaker A' : '🎧 Speaker B';
+    addMsg(`<b>${speakerLabel}:</b> ${data.heard}<br><span class="small">English: ${data.english} • ${data.category || ''}</span>`, 'me');
+    addMsg(`<b>➡️ ${to}:</b> ${data.translated} <button class="speak" onclick="speak('${data.translated.replace(/'/g,"")}','${to}')">🔊 Speak</button>`, 'other');
+    speak(data.translated, to);
+  }catch(e){
+    addMsg(`❌ Backend se connect nahi ho raha. Kya app.py chal raha hai?`, 'error');
+  }
+}
+
+function toggleMic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ alert("Use Chrome for voice"); return; }
+  if(listening){ recognition.stop(); listening=false; document.getElementById('micBtn').classList.remove('listening'); document.getElementById('status').innerText="Stopped. Tap to start again."; return; }
+  recognition=new SR();
+  const from=document.getElementById('fromLang').value;
+  recognition.lang = 'en-IN';
+  recognition.interimResults=true;
+  recognition.continuous=true;
+  listening=true;
+  document.getElementById('micBtn').classList.add('listening');
+  document.getElementById('status').innerText=`Listening in ${from}... Speak like normal talk`;
+  recognition.onresult=(e)=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const txt=e.results[i][0].transcript;
+      handleText(txt, e.results[i].isFinal);
+    }
+  };
+  recognition.onerror=(e)=>{ document.getElementById('status').innerText="Mic Error: "+e.error+" - Allow mic permission"; };
+  recognition.onend=()=>{ if(listening) { try{ recognition.start(); }catch(e){} } };
+  recognition.start();
+}
+</script>
+</body>
+</html>
