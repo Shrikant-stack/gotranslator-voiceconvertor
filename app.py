@@ -258,4 +258,5 @@ def categories():
     return jsonify({"categories": cats, "total_phrases": len(PHRASES), "total_words": len(BN_TO_EN)})
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run()
